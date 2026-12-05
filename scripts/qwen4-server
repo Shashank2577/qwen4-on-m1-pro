@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Qwen4-35B-A3B (4-bit) on llama.cpp, M1 Pro / 32 GB. Same port and context as inkling-server.
+# Was run with a raised GPU memory limit (default limit untested; resets on reboot): sudo sysctl iogpu.wired_limit_mb=28672
+# The 11.5 GB n-gram table (second GGUF split) is read from SSD on demand, not loaded into RAM.
+#   qwen4-server            # start in foreground, then: LOCAL_MODEL=qwen4-35b claude-local
+#   QWEN4_CTX=65536 qwen4-server
+set -euo pipefail
+BIN="$HOME/llama.cpp-qwen4/llama-server"      # unslothai/llama.cpp b12966-mix-e49c75f
+MODEL="${QWEN4_MODEL:-$HOME/models/qwen4-35b/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}"
+CTX="${QWEN4_CTX:-131072}"
+PORT="${INKLING_PORT:-9931}"
+EFFORT="${QWEN4_EFFORT:-low}"                 # xhigh | high (model default) | low | off
+
+exec "$BIN" -m "$MODEL" --no-mmproj --alias qwen4-35b \
+  --host 127.0.0.1 --port "$PORT" \
+  --jinja --reasoning-effort "$EFFORT" \
+  --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
+  -c "$CTX" -np 2 --kv-unified \
+  -fa on -ctk q8_0 -ctv q8_0 \
+  --cache-ram 2048 \
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 \
+  "$@"

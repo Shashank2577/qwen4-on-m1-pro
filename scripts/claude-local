@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Claude Code against the local Inkling-2-Mini llama-server.
+# Env is scoped to this process only: normal `claude` sessions are untouched.
+#   LOCAL_MODEL=qwen4-35b claude-local   # when qwen4-server is running
+#   claude-local                 # lean mode (--bare): no MCP/skills/hooks/CLAUDE.md
+#   CLAUDE_LOCAL_FULL=1 claude-local   # load your full setup (much bigger prompt, slower)
+set -euo pipefail
+PORT="${INKLING_PORT:-9931}"
+MODEL="${LOCAL_MODEL:-inkling-2-mini}"          # must match the server's --alias
+curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "llama-server not up on :$PORT — run: inkling-server or qwen4-server" >&2; exit 1; }
+
+export ANTHROPIC_BASE_URL="http://127.0.0.1:$PORT"
+export ANTHROPIC_AUTH_TOKEN="local"
+unset ANTHROPIC_API_KEY
+export ANTHROPIC_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_OPUS_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_SONNET_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="$MODEL"   # background calls hit the same model
+export CLAUDE_CODE_SUBAGENT_MODEL="$MODEL"
+export CLAUDE_CODE_ATTRIBUTION_HEADER=0                 # keeps the prompt prefix stable -> KV cache hits
+export CLAUDE_CODE_DISABLE_1M_CONTEXT=1
+export CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072            # must match inkling-server -c
+export CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000           # compact well before the server's 131k limit
+export CLAUDE_CODE_MAX_OUTPUT_TOKENS=16384
+export CLAUDE_CODE_ENABLE_TELEMETRY=0
+export API_TIMEOUT_MS=1800000                           # cold prompts take minutes at ~100 tok/s
+
+if [[ "${CLAUDE_LOCAL_FULL:-0}" == "1" ]]; then
+  exec claude --model "$MODEL" --exclude-dynamic-system-prompt-sections "$@"
+else
+  exec claude --model "$MODEL" --bare --exclude-dynamic-system-prompt-sections "$@"
+fi
